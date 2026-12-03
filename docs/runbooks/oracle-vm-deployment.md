@@ -46,7 +46,93 @@ Everything runs on your VM, in its own Docker project called `relay`, next to wh
    look (`--allow-no-smtp`, explained in step 6), but sign-up emails, invitations and alerts only work once it is set.
    Oracle blocks outbound port 25: use your provider's port 587 or 465.
 5. **A safe place for one key.** Step 6 shows a backup key once. Have your password manager open.
-6. **Git access to the repository** from the VM (it is private).
+6. **Git access to the repository** from the VM (the repository is public; a plain `git clone` works).
+
+## 0. Small-disk install (chosen 3 December 2026, D37)
+
+Use this path on the shared VM. Its disk is nearly full and other projects share it. The VM then **builds
+nothing**: it downloads one compressed file of prebuilt ARM images, loads it and deletes it. Every other step below
+stays the same. Add the options shown here to the commands in steps 2–3.
+
+**Disk budget** (measured on the kit's images, December 2026):
+
+| What | Size |
+|---|---|
+| One Relay release (web, worker, migrate, sign-in server) | ~2.2 GB of images; the download is ~0.55 GB and is deleted after loading |
+| Releases kept for rollback (`RELAY_KEEP_TAGS=2`) | ~4.5 GB at most |
+| Base images: PostgreSQL, SeaweedFS (and Caddy only if 80/443 are free) | ~0.7 GB |
+| Database + media + 3 days of encrypted backups at launch | under 1 GB, growing with use |
+| **Plan for** | **about 7 GB free on the disk that holds Docker's data** |
+
+Check where Docker keeps its data and how much is free (read-only):
+
+```sh
+docker info --format '{{.DockerRootDir}}'
+```
+
+```sh
+df -h "$(docker info --format '{{.DockerRootDir}}')" /opt
+```
+
+If less than about 7 GB is free, stop and free space in **Relay's own** files first. Never prune other projects'
+images, containers or build cache: `docker system prune` and `docker builder prune` affect every project on the VM.
+
+**A. Build the images (no VM work).** Once the release branch is merged into `main`: GitHub → Actions → **Oracle
+VM images (arm64)** → **Run workflow**. It runs on a GitHub-hosted ARM runner (free for public repositories) and takes
+about 15–25 minutes. The run summary shows the tag, e.g. `20261203-abcdef1234`, and the exact commands. The download
+is kept for 3 days.
+
+Alternative from any machine with Docker (and QEMU when it is not ARM):
+`infra/oracle/build.sh --platform linux/arm64 --with-keycloak --tar relay-images.tar.gz`. Its last line prints the tag.
+Then copy the file to the VM with `scp`.
+
+**B. Download on the VM** (uses GitHub CLI, `gh auth login` once; or copy the file with `scp`):
+
+```sh
+gh run download <run-id> -R vitalos-technologies/relay -n relay-images-<tag> -D /tmp/relay-images
+```
+
+**C. Dry run, then install** (from `/opt/relay/src`, after step 1). Pass free loopback ports (step 2a) and keep 3
+days of backups:
+
+```sh
+sudo infra/oracle/bootstrap.sh --images-tar /tmp/relay-images/relay-images-<tag>.tar.gz --tag <tag> --backup-days 3
+```
+
+```sh
+sudo infra/oracle/bootstrap.sh --apply --images-tar /tmp/relay-images/relay-images-<tag>.tar.gz --tag <tag> --backup-days 3
+```
+
+The dry run warns when less than 15 GB is free. That warning assumes building on the VM; with prebuilt images, the
+budget above applies.
+
+**D. Keep two releases and delete the download:**
+
+```sh
+echo 'RELAY_KEEP_TAGS=2' | sudo tee -a /opt/relay/.env.infra >/dev/null
+```
+
+```sh
+rm -rf /tmp/relay-images
+```
+
+**E. After the worker has run once**, release once more so that the queue-gauge grant (D36) applies to the pg-boss
+tables the worker just created:
+
+```sh
+sudo infra/oracle/update.sh --release-job
+```
+
+It re-runs only the idempotent release job on the current version; nothing restarts. Skipping it does no harm:
+until then, Operations shows deliveries and outbox only.
+
+**Updates later:** run the workflow again, download the new file, then:
+`sudo infra/oracle/update.sh --images-tar /tmp/relay-images/relay-images-<new tag>.tar.gz --tag <new tag>`. Then
+delete the download. Old releases beyond `RELAY_KEEP_TAGS` are removed automatically, Relay images only.
+
+**Shared-VM rules the kit keeps:** Docker project `relay` only, ports bound to `127.0.0.1` and refused if already in
+use, no firewall or security-list changes, no other project's containers, images or proxy sites touched (a proxy file
+it adds is diffed and backed up first).
 
 ## 1. Get the code onto the VM
 

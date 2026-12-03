@@ -8,6 +8,8 @@
 #                                                        # (with relay-keycloak:T in the tar the VM builds nothing)
 #   sudo infra/oracle/update.sh --tag T                  # release (or roll back to) images already on this VM
 #   sudo infra/oracle/update.sh --restart                # same version; restart web + worker (after editing .env.production)
+#   sudo infra/oracle/update.sh --release-job            # same version; re-run only the release job (roles, grants,
+#                                                        # migrations, bucket; idempotent), e.g. after the first worker start
 #   sudo infra/oracle/update.sh --rollback               # go back to the previous tag in the deploy history
 #
 # Steps: pre-release backup (database + config) -> release job with the NEW images (roles, migrations, grants,
@@ -20,13 +22,14 @@ SELF=$(readlink -f "${BASH_SOURCE[0]}")
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
-PULL=1 TAG="" TAR="" RESTART=0 ROLLBACK=0 SKIP_BACKUP=0
+PULL=1 TAG="" TAR="" RESTART=0 ROLLBACK=0 SKIP_BACKUP=0 RELEASE_JOB=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-pull) PULL=0; shift ;;
     --tag) TAG=$2; PULL=0; shift 2 ;;
     --images-tar) TAR=$2; PULL=0; shift 2 ;;
     --restart) RESTART=1; shift ;;
+    --release-job) RELEASE_JOB=1; shift ;;
     --rollback) ROLLBACK=1; shift ;;
     --skip-backup) SKIP_BACKUP=1; shift ;;
     -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$SELF"; exit 0 ;;
@@ -47,6 +50,13 @@ switch_to() { # TAG -> restart worker then web on that tag
   wait_healthy worker 150 || return 1
   compose up -d --no-deps web
 }
+
+if [ $RELEASE_JOB -eq 1 ]; then
+  step "Release job on $PREV (roles, grants, migrations, bucket)"
+  RELAY_IMAGE_TAG=$PREV compose run --rm migrate || die "release job failed on $PREV (nothing restarted)"
+  ok "release job complete; web and worker were not restarted"
+  exit 0
+fi
 
 if [ $RESTART -eq 1 ]; then
   step "Restart web + worker on $PREV"

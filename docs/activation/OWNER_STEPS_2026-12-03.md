@@ -34,7 +34,8 @@ would leave those commits off `main`.
 Follow [runbooks/oracle-vm-deployment.md](../runbooks/oracle-vm-deployment.md), section **"0. Small-disk install"**.
 In short:
 
-1. Merge the Relay pull request into `main`. The ARM image workflow can only be started from `main`.
+1. Get branch `claude/needs-you-approved-g8nyno` merged into `main` with a merge commit. It holds everything since
+   V3.5, and the ARM image workflow can only be started from `main`. Say "open the PR" and the build lead opens it.
 2. GitHub → Actions → **Oracle VM images (arm64)** → **Run workflow**. It is free because the repository is public,
    and it takes about 15–25 minutes. The summary shows the image tag.
 3. On the VM, run the dry run and then the install, with the downloaded tar. The commands are in the runbook.
