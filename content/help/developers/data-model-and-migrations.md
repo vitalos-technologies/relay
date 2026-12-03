@@ -16,7 +16,7 @@ keywords: [database, schema, tables, postgres, migrations, sql, entities]
 - **PostgreSQL is the system of record** for state, the transactional outbox, pg-boss queues (schema `pgboss`, owned by the worker role) and shared rate-limit buckets.
 - **Tenancy in the schema.** Customer rows carry `workspace_id`, and most tables declare `UNIQUE (workspace_id, id)` with composite foreign keys such as `FOREIGN KEY (workspace_id, brand_id) REFERENCES brands(workspace_id, id)`. A row therefore cannot reference another workspace's brand, post or connection, even through a bug in service code. Services additionally filter every query by workspace and brand grants; an id from another workspace reads as "not found".
 - **Immutable history.** Submitting, scheduling or publishing snapshots the mutable draft into immutable rows (`post_revisions`, `variants`); database triggers reject updates to them. Audit events are append-only for the app and worker roles.
-- **Least-privilege roles** (`infra/postgres/roles.sql`): `socialite_migrator` owns the schema and is the only role with DDL; `socialite_app` (web) and `socialite_worker` have DML only; none is a superuser or bypasses row security. The worker additionally owns the `pgboss` schema.
+- **Least-privilege roles** (`infra/postgres/roles.sql`): `socialite_migrator` owns the schema and is the only role with DDL; `socialite_app` (web) and `socialite_worker` have DML only; none is a superuser or bypasses row security. The worker additionally owns the `pgboss` schema; the web role may only read `pgboss.job` (queue gauges, D36).
 
 ## Core entities
 

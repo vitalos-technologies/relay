@@ -25483,8 +25483,8 @@
     "tags": [
      "setup"
     ],
-    "summary": "GET /api/setup (owner) — grouped configuration readiness.",
-    "description": "GET /api/setup (owner) — grouped configuration readiness. Secrets are never returned.\n\nAccess: Session. Signed-in session cookie and an active workspace membership; mutations also need a same-origin `Origin` and the `X-CSRF-Token` from `GET /api/session`.",
+    "summary": "GET /api/setup (platform operator;",
+    "description": "GET /api/setup (platform operator; owner before the first operator exists, D35) — grouped configuration readiness. Secrets are never returned.\n\nAccess: Session. Signed-in session cookie and an active workspace membership; mutations also need a same-origin `Origin` and the `X-CSRF-Token` from `GET /api/session`.",
     "security": [
      {
       "session": []
@@ -25515,8 +25515,8 @@
     "tags": [
      "setup"
     ],
-    "summary": "PUT /api/setup/:key { value } (owner) — store a provider/AI/TipSignal setting (secrets encrypted, write-only).",
-    "description": "PUT /api/setup/:key { value } (owner) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-provided settings are read-only (409).\n\nAccess: Session. Signed-in session cookie and an active workspace membership; mutations also need a same-origin `Origin` and the `X-CSRF-Token` from `GET /api/session`.",
+    "summary": "PUT /api/setup/:key { value } (platform operator;",
+    "description": "PUT /api/setup/:key { value } (platform operator; owner before the first operator exists, D35) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-provided settings are read-only (409).\n\nAccess: Session. Signed-in session cookie and an active workspace membership; mutations also need a same-origin `Origin` and the `X-CSRF-Token` from `GET /api/session`.",
     "parameters": [
      {
       "name": "key",
@@ -27464,6 +27464,84 @@
     },
     "x-relay-access": "session",
     "x-relay-source": "apps/web/app/api/templates/[id]/route.ts"
+   }
+  },
+  "/api/threads/data-deletion": {
+   "post": {
+    "operationId": "post_api_threads_data_deletion",
+    "tags": [
+     "threads"
+    ],
+    "summary": "Threads \"Delete callback URL\": <APP_BASE_URL>/api/threads/data-deletion → { url, confirmation_code }.",
+    "description": "Threads \"Delete callback URL\": <APP_BASE_URL>/api/threads/data-deletion → { url, confirmation_code }.\n\nAccess: Public. No session. Webhooks and callbacks verify their own signature, token or OAuth state.",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "zod schema raw body (verified/parsed by the service)"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success. JSON body returned by the service (or a redirect/stream where the description says so)."
+     },
+     "default": {
+      "description": "Error envelope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    },
+    "x-relay-access": "public",
+    "x-relay-source": "apps/web/app/api/threads/data-deletion/route.ts"
+   }
+  },
+  "/api/threads/uninstall": {
+   "post": {
+    "operationId": "post_api_threads_uninstall",
+    "tags": [
+     "threads"
+    ],
+    "summary": "Threads \"Uninstall callback URL\": <APP_BASE_URL>/api/threads/uninstall (signed_request with the Threads app secret).",
+    "description": "Threads \"Uninstall callback URL\": <APP_BASE_URL>/api/threads/uninstall (signed_request with the Threads app secret).\n\nAccess: Public. No session. Webhooks and callbacks verify their own signature, token or OAuth state.",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "zod schema raw body (verified/parsed by the service)"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success. JSON body returned by the service (or a redirect/stream where the description says so)."
+     },
+     "default": {
+      "description": "Error envelope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    },
+    "x-relay-access": "public",
+    "x-relay-source": "apps/web/app/api/threads/uninstall/route.ts"
    }
   },
   "/api/threads/{id}": {

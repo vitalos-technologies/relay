@@ -70,3 +70,10 @@ and finds the media id in `GET /{user-id}/threads?fields=id,text,timestamp,perma
 Callback: `<APP_BASE_URL>/api/oauth/threads/callback`. Settings: `THREADS_APP_ID`, `THREADS_APP_SECRET`.
 App review (Advanced Access for `threads_basic` / `threads_content_publish` / `threads_manage_insights`) is required
 before non-tester accounts can connect (H6 notes tester-only reads without advanced access).
+
+## Uninstall and data deletion callbacks (2026-12-03)
+
+- Uninstall callback URL: `<APP_BASE_URL>/api/threads/uninstall`
+- Delete callback URL: `<APP_BASE_URL>/api/threads/data-deletion` (responds with `{ url, confirmation_code }`; status page `/data-deletion/<code>`)
+- Both verify `signed_request` with `THREADS_APP_SECRET`. The matching Threads connections (by `provider_account_id`) lose
+  their stored token, become *Reconnect required* and their queued work is held. Tests: `tests/integration/meta-callbacks.test.ts`.

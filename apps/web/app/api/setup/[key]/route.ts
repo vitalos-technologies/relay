@@ -1,4 +1,4 @@
-// PUT /api/setup/:key { value } (owner) — store a provider/AI/TipSignal setting (secrets encrypted, write-only).
+// PUT /api/setup/:key { value } (platform operator; owner before the first operator exists, D35) — store a provider/AI/TipSignal setting (secrets encrypted, write-only).
 // An empty value clears a setting entered here. Env-provided settings are read-only (409).
 import { NextResponse } from 'next/server';
 import { z } from 'zod';

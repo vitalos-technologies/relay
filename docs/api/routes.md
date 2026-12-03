@@ -4,7 +4,7 @@
 > Repository-only reference: includes platform-operator routes. The Help Centre article
 > `content/help/developers/api-route-reference.md` is the member-facing subset. OpenAPI: `docs/api/openapi.json`.
 
-Route files: 543 · handlers: 673 · Public: 27 · Session: 556 · Session (no workspace): 13 · Platform operator: 61 · API key: 2 · Widget: 10 · MCP bearer: 4
+Route files: 545 · handlers: 675 · Public: 29 · Session: 556 · Session (no workspace): 13 · Platform operator: 61 · API key: 2 · Widget: 10 · MCP bearer: 4
 
 ## Access models
 
@@ -5072,7 +5072,7 @@ Source: `apps/web/app/api/session/workspace/route.ts`
 
 ### `/api/setup`
 
-GET /api/setup (owner) — grouped configuration readiness. Secrets are never returned.
+GET /api/setup (platform operator; owner before the first operator exists, D35) — grouped configuration readiness. Secrets are never returned.
 
 Source: `apps/web/app/api/setup/route.ts`
 
@@ -5082,7 +5082,7 @@ Source: `apps/web/app/api/setup/route.ts`
 
 ### `/api/setup/{key}`
 
-PUT /api/setup/:key { value } (owner) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-provided settings are read-only (409).
+PUT /api/setup/:key { value } (platform operator; owner before the first operator exists, D35) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-provided settings are read-only (409).
 
 Source: `apps/web/app/api/setup/[key]/route.ts`
 
@@ -5412,6 +5412,26 @@ Source: `apps/web/app/api/templates/[id]/route.ts`
 | DELETE | Session |  |  |  |
 
 ## threads
+
+### `/api/threads/data-deletion`
+
+Threads "Delete callback URL": <APP_BASE_URL>/api/threads/data-deletion → { url, confirmation_code }.
+
+Source: `apps/web/app/api/threads/data-deletion/route.ts`
+
+| Method | Access | Body | Query | Idempotency-Key |
+|---|---|---|---|---|
+| POST | Public | `raw body (verified/parsed by the service)` |  |  |
+
+### `/api/threads/uninstall`
+
+Threads "Uninstall callback URL": <APP_BASE_URL>/api/threads/uninstall (signed_request with the Threads app secret).
+
+Source: `apps/web/app/api/threads/uninstall/route.ts`
+
+| Method | Access | Body | Query | Idempotency-Key |
+|---|---|---|---|---|
+| POST | Public | `raw body (verified/parsed by the service)` |  |  |
 
 ### `/api/threads/{id}`
 

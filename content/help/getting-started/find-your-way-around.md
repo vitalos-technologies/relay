@@ -22,7 +22,7 @@ server checks every action again, so a hidden item is never just "turned off" in
 | **Engage** | Inbox, Listening, Assistant | Each appears only if you have access to it on at least one brand. |
 | **Insights** | Analytics | Needs permission to read analytics. |
 | **Workspace** | Tasks, Team, Connections, Settings, Help | **Connections** has two tabs: Social accounts and Business apps. |
-| **Admin** | Admin console, Setup, Operations, Audit log | Only for people with admin rights. **Setup** is for the workspace owner. |
+| **Admin** | Admin console, Setup, Operations, Audit log | Only for people with admin rights. **Setup** is for Relay's platform operators (on a new installation, the first owner until an operator is named). |
 
 On a large screen the menu is a full sidebar. On a tablet-sized screen it shrinks to a row of icons; hover or focus an
 icon to see its name.

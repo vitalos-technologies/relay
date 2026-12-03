@@ -5,6 +5,7 @@
 #   sudo infra/oracle/update.sh                          # git pull --ff-only, build natively, release
 #   sudo infra/oracle/update.sh --no-pull                # build the current checkout, release
 #   sudo infra/oracle/update.sh --images-tar f --tag T   # load images built elsewhere (build.sh --tar), release T
+#                                                        # (with relay-keycloak:T in the tar the VM builds nothing)
 #   sudo infra/oracle/update.sh --tag T                  # release (or roll back to) images already on this VM
 #   sudo infra/oracle/update.sh --restart                # same version; restart web + worker (after editing .env.production)
 #   sudo infra/oracle/update.sh --rollback               # go back to the previous tag in the deploy history
@@ -79,7 +80,13 @@ for t in web worker migrate; do docker image inspect "relay-$t:$TAG" >/dev/null 
 # restarted only when the image changed (about a minute without sign-in; signed-in Relay sessions keep working).
 step "1b. Sign-in server image"
 kc_before=$(docker image inspect -f '{{.Id}}' relay-keycloak:local 2>/dev/null || true)
-nice -n 10 compose build keycloak >&2 || die "sign-in server image build failed; nothing changed"
+if [ -n "$TAG" ] && docker image inspect "relay-keycloak:$TAG" >/dev/null 2>&1; then
+  # Pre-built with the release (build.sh --with-keycloak): no JDK/Keycloak base images or build cache on this VM.
+  docker tag "relay-keycloak:$TAG" relay-keycloak:local
+  ok "sign-in server image relay-keycloak:$TAG (pre-built)"
+else
+  nice -n 10 compose build keycloak >&2 || die "sign-in server image build failed; nothing changed"
+fi
 kc_after=$(docker image inspect -f '{{.Id}}' relay-keycloak:local 2>/dev/null || true)
 if [ "$kc_before" != "$kc_after" ]; then
   compose up -d --no-deps keycloak
@@ -113,12 +120,13 @@ else
   die "release of $TAG failed AND $PREV is not healthy: see sudo infra/oracle/status.sh and docs/runbooks/migration-and-rollback.md"
 fi
 
-step "5. Prune old Relay images (keeps the 3 most recently deployed tags; never-deployed images are left alone)"
-mapfile -t keep < <(awk '{print $2}' "$HIST" | tac | awk '!s[$0]++' | head -n 3)
+KEEP_TAGS=$(env_get "$INFRA_ENV" RELAY_KEEP_TAGS); [[ "${KEEP_TAGS:-}" =~ ^[1-9][0-9]*$ ]] || KEEP_TAGS=3
+step "5. Prune old Relay images (keeps the $KEEP_TAGS most recently deployed tags, RELAY_KEEP_TAGS; never-deployed images are left alone)"
+mapfile -t keep < <(awk '{print $2}' "$HIST" | tac | awk '!s[$0]++' | head -n "$KEEP_TAGS")
 mapfile -t deployed < <(awk '{print $2}' "$HIST" | sort -u)
 for t in "${deployed[@]}"; do
   printf '%s\n' "${keep[@]}" "$TAG" | grep -qxF "$t" && continue
-  for repo in relay-web relay-worker relay-migrate; do
+  for repo in relay-web relay-worker relay-migrate relay-keycloak; do
     docker image rm "$repo:$t" >/dev/null 2>&1 && say "  removed $repo:$t"
   done
 done

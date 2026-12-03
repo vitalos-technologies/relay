@@ -31,7 +31,7 @@ Each item appears only when you hold its permission.
 | Developer tools | API and service accounts, MCP, Webhooks | `service_accounts.manage` / members / `workspace.manage` |
 | Security and audit | Audit log, Support access, Problem reports | `audit.read` / `members.read` |
 | Operations | Queues and workers, Usage and limits | workspace admins |
-| Settings | General, Time zone, Draft recovery, Profile, Appearance, Notifications, Instance setup (Owners) | per setting |
+| Settings | General, Time zone, Draft recovery, Profile, Appearance, Notifications, Instance setup (platform operators) | per setting |
 | Help | Admin guide | — |
 
 Admin pages show counts, states and reasons. They never show inbox message text, AI prompts or secrets.

@@ -24,7 +24,8 @@
 #   --web-port <n> --auth-port <n> --media-port <n>   loopback ports for Relay (defaults 3300 / 3380 / 3333). Saved.
 #   --backup-days <n>          days of nightly backups to keep (default 14; never fewer than the 3 newest). Saved.
 #   --tag <tag>                use already-present images relay-{web,worker,migrate}:<tag> (no build)
-#   --images-tar <file>        `docker load` images built elsewhere (see build.sh --tar), use with --tag
+#   --images-tar <file>        `docker load` images built elsewhere (see build.sh --tar), use with --tag. With
+#                              relay-keycloak:<tag> in it (build.sh --with-keycloak) nothing is built on the VM
 #   --skip-start               prepare everything but do not start the stack
 #   --allow-no-smtp            start without email (see below); default is to stop before web/worker until SMTP_URL is set
 #   --self-registration        import the realm with self-registration ON (needs working realm SMTP; D26)
@@ -812,6 +813,8 @@ elif [ -z "$TAG" ]; then
 fi
 if [ $APPLY -eq 1 ]; then
   for t in web worker migrate; do docker image inspect "relay-$t:$TAG" >/dev/null 2>&1 || die "image relay-$t:$TAG not found"; done
+  # Sign-in server pre-built with the release (build.sh --with-keycloak): compose then builds nothing on this VM.
+  if docker image inspect "relay-keycloak:$TAG" >/dev/null 2>&1; then docker tag "relay-keycloak:$TAG" relay-keycloak:local; ok "sign-in server image relay-keycloak:$TAG"; fi
   env_set "$INFRA_ENV" RELAY_IMAGE_TAG "$TAG"; ok "image tag $TAG"
   printf '%s %s bootstrap\n' "$STAMP" "$TAG" >> "$RELAY_HOME/state/deploy-history.log"
 fi

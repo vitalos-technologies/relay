@@ -6,7 +6,7 @@ audience: developer
 status: available
 related: [api-conventions, mcp-tool-reference, authentication-and-authorization]
 product_version: 2026-11
-reviewed: 2026-11-10
+reviewed: 2026-12-03
 order: 41
 keywords: [api, endpoints, routes, openapi, rest]
 ---
@@ -17,7 +17,7 @@ keywords: [api, endpoints, routes, openapi, rest]
 
 Only two interfaces are meant for integrations: the machine API under `/api/v1` (service-account API keys) and the MCP endpoint `/mcp`. Every other route is the web app's own API: it needs a browser session cookie plus CSRF protection and can change between releases. Conventions shared by all routes (error envelope, pagination, idempotency, rate limits) are in [API conventions](/help/developers/api-conventions).
 
-This page lists 491 route files with 612 handlers (Public: 27, Session: 556, Session (no workspace): 13, API key: 2, Widget: 10, MCP bearer: 4). 61 handlers used only by Relay staff in the admin console are not listed here.
+This page lists 493 route files with 614 handlers (Public: 29, Session: 556, Session (no workspace): 13, API key: 2, Widget: 10, MCP bearer: 4). 61 handlers used only by Relay staff in the admin console are not listed here.
 
 ## Access models
 
@@ -785,8 +785,8 @@ This page lists 491 route files with 612 handlers (Public: 27, Session: 556, Ses
 
 | Methods | Path | Access | Idempotency-Key | Purpose |
 |---|---|---|---|---|
-| GET | `/api/setup` | Session |  | GET /api/setup (owner) — grouped configuration readiness. Secrets are never returned. |
-| PUT | `/api/setup/{key}` | Session |  | PUT /api/setup/:key { value } (owner) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-provided settings are read-only (409). |
+| GET | `/api/setup` | Session |  | GET /api/setup (platform operator; owner before the first operator exists, D35) — grouped configuration readiness. Secrets are never returned. |
+| PUT | `/api/setup/{key}` | Session |  | PUT /api/setup/:key { value } (platform operator; owner before the first operator exists, D35) — store a provider/AI/TipSignal setting (secrets encrypted, write-only). An empty value clears a setting entered here. Env-p… |
 
 ### slots
 
@@ -847,6 +847,8 @@ This page lists 491 route files with 612 handlers (Public: 27, Session: 556, Ses
 
 | Methods | Path | Access | Idempotency-Key | Purpose |
 |---|---|---|---|---|
+| POST | `/api/threads/data-deletion` | Public |  | Threads "Delete callback URL": <APP_BASE_URL>/api/threads/data-deletion → { url, confirmation_code }. |
+| POST | `/api/threads/uninstall` | Public |  | Threads "Uninstall callback URL": <APP_BASE_URL>/api/threads/uninstall (signed_request with the Threads app secret). |
 | GET, PATCH | `/api/threads/{id}` | Session |  | GET /api/threads/:id — one thread with all replies (staff, or a guest for shared threads of a shared review). PATCH /api/threads/:id — { resolved } or { visibility, confirm_count } (explicit, audited visibility change). |
 | POST | `/api/threads/{id}/replies` | Session |  | POST /api/threads/:id/replies { body, client_key? } — reply (a retried client_key returns the original reply). |
 

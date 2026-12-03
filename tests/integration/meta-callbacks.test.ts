@@ -9,7 +9,8 @@ const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64').replace(/\
 const signed = (payload: object, secret = SECRET) => { const p = b64(JSON.stringify(payload)); return `${b64(createHmac('sha256', secret).update(p).digest())}.${p}`; };
 
 afterAll(closeTestPool);
-beforeAll(() => { testPool(); process.env.META_APP_SECRET = SECRET; resetConfigCache(); });
+const THREADS_SECRET = 'threads-test-app-secret';
+beforeAll(() => { testPool(); process.env.META_APP_SECRET = SECRET; process.env.THREADS_APP_SECRET = THREADS_SECRET; resetConfigCache(); });
 
 async function liveMetaConnection(metaUserId: string) {
   const t = await tenant();
@@ -48,5 +49,28 @@ describe('Meta platform callbacks', () => {
     expect(c.rows[0].metadata.meta_user_id).toBeUndefined();
     const stored = await testPool().query(`SELECT provider_user_id FROM data_deletion_requests WHERE confirmation_code=$1`, [r.confirmation_code]);
     expect(stored.rows[0].provider_user_id).toBe('redacted');
+  });
+
+  it('Threads uninstall and deletion verify with the Threads secret and touch only that Threads account', async () => {
+    const t = await tenant();
+    const mk = async (acct: string) => {
+      const cred = await testPool().query<{ id: string }>(`INSERT INTO credentials(workspace_id, encrypted_blob, key_version) VALUES ($1,'{}','test') RETURNING id`, [t.workspaceId]);
+      return (await testPool().query<{ id: string }>(
+        `INSERT INTO connections(workspace_id, brand_id, provider, provider_account_id, display_name, status, is_mock, credential_id)
+         VALUES ($1,$2,'threads',$3,'Threads','ready',false,$4) RETURNING id`, [t.workspaceId, t.brandId, acct, cred.rows[0]!.id])).rows[0]!.id;
+    };
+    const a = await mk('7001'); const b = await mk('7002');
+    const meta = await liveMetaConnection('7001');
+    // Signed with the Meta secret: refused for Threads.
+    await expect(handleMetaDeauthorize(new URLSearchParams({ signed_request: signed({ algorithm: 'HMAC-SHA256', user_id: '7001' }) }), 'threads')).rejects.toThrow(/signature/);
+    const r = await handleMetaDeauthorize(new URLSearchParams({ signed_request: signed({ algorithm: 'HMAC-SHA256', user_id: '7001' }, THREADS_SECRET) }), 'threads');
+    expect(r.affected).toBe(1);
+    expect((await testPool().query(`SELECT status, credential_id FROM connections WHERE id=$1`, [a])).rows[0]).toMatchObject({ status: 'reconnect_required', credential_id: null });
+    expect((await testPool().query(`SELECT status FROM connections WHERE id=$1`, [b])).rows[0].status).toBe('ready');
+    expect((await testPool().query(`SELECT status FROM connections WHERE id=$1`, [meta.connectionId])).rows[0].status).toBe('ready');
+    const d = await handleMetaDataDeletion(new URLSearchParams({ signed_request: signed({ algorithm: 'HMAC-SHA256', user_id: '7002' }, THREADS_SECRET) }), 'threads');
+    expect((await deletionStatus(d.confirmation_code)).status).toBe('completed');
+    expect((await testPool().query(`SELECT provider FROM data_deletion_requests WHERE confirmation_code=$1`, [d.confirmation_code])).rows[0].provider).toBe('threads');
+    expect((await testPool().query(`SELECT status FROM connections WHERE id=$1`, [b])).rows[0].status).toBe('reconnect_required');
   });
 });

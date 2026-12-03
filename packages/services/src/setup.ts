@@ -116,26 +116,36 @@ async function settingItem(key: SettingKey, db: Queryable): Promise<SetupItem> {
   return item;
 }
 
-/** Non-throwing: may this person see instance setup details (setup values, redirect/webhook URLs)? Instance owner
- *  (setup.manage in the primary workspace in production; any setup.manage holder in development) or a platform operator. */
-export async function canSeeInstanceSetup(ctx: Ctx, db: Queryable = getPool()): Promise<boolean> {
-  if (authorizeCtx(ctx, 'setup.manage').allowed) {
-    if (!prod()) return true;
-    const first = await maybeOne<{ id: string }>(db, `SELECT id FROM workspaces WHERE NOT is_demo ORDER BY created_at, id LIMIT 1`);
-    if (first?.id === ctx.access.workspaceId) return true;
+const ACTIVE_OPERATOR = `FROM platform_operators o JOIN users u ON u.id=o.user_id WHERE o.role='operator' AND o.revoked_at IS NULL AND u.disabled_at IS NULL`;
+
+/** G-A1 (decided 2026-12-03): instance setup is platform-operator-only once an active operator exists. Before the first
+ *  operator is named (bootstrap), production falls back to the owner of the primary workspace; development keeps any
+ *  setup.manage holder so local installs and tests work without an operator. */
+export async function instanceSetupDecision(ctx: Ctx, db: Queryable, production: boolean = prod()): Promise<{ allowed: boolean; reason?: string }> {
+  const isOperator = !!(await maybeOne(db, `SELECT 1 ${ACTIVE_OPERATOR} AND o.user_id=$1`, [ctx.actor.userId]));
+  if (isOperator) return { allowed: true };
+  const owner = authorizeCtx(ctx, 'setup.manage').allowed;
+  if (!production) return owner ? { allowed: true } : { allowed: false };
+  if (await maybeOne(db, `SELECT 1 ${ACTIVE_OPERATOR} LIMIT 1`)) {
+    return { allowed: false, reason: 'Server settings are managed by platform operators.' };
   }
-  const op = await maybeOne(db, `SELECT 1 FROM platform_operators o JOIN users u ON u.id=o.user_id WHERE o.user_id=$1 AND o.role='operator' AND o.revoked_at IS NULL AND u.disabled_at IS NULL`, [ctx.actor.userId]);
-  return !!op;
+  if (!owner) return { allowed: false };
+  const first = await maybeOne<{ id: string }>(db, `SELECT id FROM workspaces WHERE NOT is_demo ORDER BY created_at, id LIMIT 1`);
+  return first?.id === ctx.access.workspaceId
+    ? { allowed: true }
+    : { allowed: false, reason: 'Server settings can only be changed by the owner of the primary workspace.' };
 }
 
-/** In production only the owner of the first (bootstrap) workspace manages instance-wide settings. */
+/** Non-throwing: may this person see instance setup details (setup values, redirect/webhook URLs)? */
+export async function canSeeInstanceSetup(ctx: Ctx, db: Queryable = getPool()): Promise<boolean> {
+  return (await instanceSetupDecision(ctx, db)).allowed;
+}
+
 async function assertInstanceOwner(ctx: Ctx, db: Queryable): Promise<void> {
-  requireAction(ctx, 'setup.manage');
-  if (!prod()) return;
-  const first = await maybeOne<{ id: string }>(db, `SELECT id FROM workspaces WHERE NOT is_demo ORDER BY created_at, id LIMIT 1`);
-  if (first?.id !== ctx.access.workspaceId) {
-    throw new AppError('forbidden', 'Server settings can only be changed by the owner of the primary workspace.');
-  }
+  const d = await instanceSetupDecision(ctx, db);
+  if (d.allowed) return;
+  if (!d.reason) requireAction(ctx, 'setup.manage');
+  throw new AppError('forbidden', d.reason ?? 'Not allowed.');
 }
 
 export async function getSetup(ctx: Ctx, db: Queryable = getPool()): Promise<{ groups: SetupGroup[] }> {
@@ -177,7 +187,7 @@ function aiModelItems(): SetupItem[] {
 
 export async function putSetup(ctx: Ctx, key: string, value: string): Promise<SetupItem> {
   if (!isSettingKey(key)) {
-    requireAction(ctx, 'setup.manage');
+    await assertInstanceOwner(ctx, getPool());
     if (ENV_GROUPS.some((g) => g.items.some((i) => i.key === key)) || AI_ENV_KEYS.includes(key)) {
       throw new AppError('invalid_state', 'This setting can only be changed in the server environment.');
     }

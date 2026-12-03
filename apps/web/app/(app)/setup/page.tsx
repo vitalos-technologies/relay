@@ -8,9 +8,11 @@ import type { SetupGroup, SetupItem } from '@/lib/client/types';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorNotice, ErrorState, Input, PageHeader, SkeletonRows, useToast } from '@/components/ui';
 
 export default function SetupPage() {
-  const { can } = useSession();
-  const { data, error, loading, refetch, setData } = useApi<{ groups: SetupGroup[] }>(can('setup.manage') ? '/api/setup' : null);
-  if (!can('setup.manage')) {
+  const { can, session } = useSession();
+  // G-A1: the server decides (operators once one exists); owners and operators may try.
+  const mayOpen = can('setup.manage') || session.platform_role === 'operator';
+  const { data, error, loading, refetch, setData } = useApi<{ groups: SetupGroup[] }>(mayOpen ? '/api/setup' : null);
+  if (!mayOpen) {
     return <><PageHeader title="Setup" /><EmptyState icon={<Wrench aria-hidden />} title="Owner only" /></>;
   }
   const total = data?.groups.reduce((n, g) => n + g.items.length, 0) ?? 0;

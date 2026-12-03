@@ -1,7 +1,7 @@
 # Relay — final activation checklist
 
 One list of everything that must happen **outside the code** before Relay runs for real customers. Last updated
-2026-11-09 (after Docs + Help Centre).
+2026-12-03 (owner approvals; see §0).
 
 - Nothing here has been done. Every flow is implemented and tested locally on simulated transports, signed fixtures or
   the Stripe test double. **None is verified against a live provider.** Until its row is done, each capability shows an
@@ -16,6 +16,11 @@ One list of everything that must happen **outside the code** before Relay runs f
   [help/COVERAGE_MATRIX.md](help/COVERAGE_MATRIX.md). Operator procedures are in [runbooks/README.md](runbooks/README.md).
 
 ## 0. Only you can do this
+
+**3 December 2026: you approved every item below.** Your exact steps, in order and with every value to paste, are in
+[activation/OWNER_STEPS_2026-12-03.md](activation/OWNER_STEPS_2026-12-03.md). The product decisions are carried out:
+D28 grouped navigation, D29 Inbox in the phone bar, D35 Instance setup for platform operators (G-A1), D36 queue
+gauges (G-A5) and D37 small-disk hosting.
 
 | # | What | Why / unlocks | Launch |
 |---|---|---|---|
@@ -119,7 +124,7 @@ manager. Live tests use **designated test accounts only**, never business channe
 | 4.5 | Meta | **Insights:** `read_insights`, `instagram_manage_insights`, then `META_REQUEST_INSIGHTS=true` and reconnect the accounts | FB/IG analytics | App Review; Setup → Meta | Analytics data health shows "ok", not "permission missing" | B |
 | 4.6 | Meta | Inbox: `pages_messaging`, `pages_manage_engagement`, `pages_read_user_content`, `instagram_manage_messages`, `instagram_manage_comments` (+ Human Agent → `META_HUMAN_AGENT_APPROVED=true`). Set `META_REQUEST_INBOX=true`. Subscribe the Page fields (`messages`, `message_echoes`, `message_edits`, `message_deliveries`, `message_reads`, `feed`) and the IG fields (`messages`, `comments`) to `/api/webhooks/meta`. Reconnect | Messenger, IG DMs and comments in the Inbox | App Review; `META_WEBHOOK_VERIFY_TOKEN` | A test DM appears in the Inbox; a reply is delivered | O |
 | 4.7 | WhatsApp ✱ | WABA, registered number, Business verification, payment method; system-user token; webhook `whatsapp_business_account/messages` → `/api/connectors/webhooks/whatsapp`; approved templates; optional rate card | WhatsApp in the Inbox (fix the utility-charge defect first, see DISCREPANCIES) | Meta Business; Settings → Inbox → Channels | A test message round-trips; the charge dialog appears for billable sends | O |
-| 4.8 | Threads | App with the **Threads** use case; add testers | Tester-only posting | developers.facebook.com → `THREADS_APP_ID`, `THREADS_APP_SECRET` | A tester connects; a text post publishes | B |
+| 4.8 | Threads | App with the **Threads** use case; add testers. Uninstall callback `/api/threads/uninstall`, Delete callback `/api/threads/data-deletion` (signed with the Threads app secret; added 2026-12-03) | Tester-only posting | developers.facebook.com → `THREADS_APP_ID`, `THREADS_APP_SECRET` | A tester connects; a text post publishes | B |
 | 4.9 | Threads | App Review: `threads_basic`, `threads_content_publish`, `threads_manage_insights` | General use and insights | Meta App Review | A non-tester connects; likes and replies appear | B |
 | 4.10 | Threads | `threads_read_replies`, `threads_manage_replies` (add them to the OAuth scopes) | Threads replies in the Inbox | Meta App Review | A test reply appears in the Inbox | O |
 | 4.11 | X ✱ | Project and app with pay-per-use **credits** and a spending limit | API access | console.x.com | Credits visible | B |

@@ -75,6 +75,13 @@ BEGIN
     LOOP
       EXECUTE format('ALTER TYPE %s OWNER TO socialite_worker', r.typ);
     END LOOP;
+    -- G-A5 (decided 2026-12-03): the web role may read job counts for the queue gauges (Operations, Platform health).
+    -- Read-only and limited to the job table; pg-boss creates its schema when the worker first starts, so on a fresh
+    -- install this applies from the next release job (update.sh, or `pnpm db:roles` in development).
+    EXECUTE 'GRANT USAGE ON SCHEMA pgboss TO socialite_app';
+    IF to_regclass('pgboss.job') IS NOT NULL THEN
+      EXECUTE 'GRANT SELECT ON pgboss.job TO socialite_app';
+    END IF;
   END IF;
 END $$;
 

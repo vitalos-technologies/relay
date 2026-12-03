@@ -15,7 +15,7 @@ keywords: [env, environment, configuration, config, settings, dotenv]
 
 - The server validates its core settings at start-up with a zod schema (`packages/services/src/config.ts`). An invalid value stops the process with `Invalid configuration: <names>`.
 - With `APP_ENV=production` the server also **refuses to start** with unsafe settings: mock providers or AI fixtures on, insecure OIDC, a non-`https` `APP_BASE_URL`, missing secrets, the local identity provider, local storage or email defaults, or the development encryption key.
-- **Provider app credentials** (social networks, content sources, business apps, AI) can be set as environment variables **or** entered on the protected setup page, where secrets are stored encrypted and are write-only. These settings apply to the whole installation; in production only the owner of the first (bootstrap) workspace or a platform operator can change them. An environment value always wins and is shown as read-only. An empty value (`META_APP_ID=`) counts as unset.
+- **Provider app credentials** (social networks, content sources, business apps, AI) can be set as environment variables **or** entered on the protected setup page, where secrets are stored encrypted and are write-only. These settings apply to the whole installation; once a platform operator exists only platform operators can change them; before that (first install), the owner of the first workspace can (D35). An environment value always wins and is shown as read-only. An empty value (`META_APP_ID=`) counts as unset.
 - Never commit real values. `.env.example` contains names and local-only placeholders; `.env` is ignored by git.
 - `node scripts/docs-api-check.mjs` fails when the code reads a variable that this page does not mention.
 

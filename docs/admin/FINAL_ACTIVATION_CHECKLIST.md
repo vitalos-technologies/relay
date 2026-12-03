@@ -13,9 +13,9 @@
 - [ ] Name the first platform operator on the server: `pnpm platform:operator grant <email> operator` (the dev/E2E seed
       grants `owner@demo.social-lite.test`; never run seeds in production).
 - [ ] Rebuild and restart the worker (dispatch gate holds suspended workspaces). Start it with the **worker** DB role.
-- [ ] Decide G-A1: make Instance setup platform-operator-only for multi-workspace installs.
-- [ ] Optional G-A5: `GRANT USAGE ON SCHEMA pgboss TO socialite_app; GRANT SELECT ON pgboss.job TO socialite_app;` for
-      full queue gauges in Operations/Platform health.
+- [x] G-A1 decided 2026-12-03 (D35): Instance setup is platform-operator-only once an operator exists. Name the first operator straight after install.
+- [x] G-A5 decided 2026-12-03 (D36): the grant is in `infra/postgres/roles.sql`, applied by each release job (first install: from the
+      first `update.sh` after the worker has started once).
 - [ ] Production SMTP (invitations from admin use it); MCP public HTTPS; Google/Notion apps (see Platform → Integrations).
 - [ ] Real-user performance data (RUM) needs a deployment; lab results in PERFORMANCE_REPORT.md.
 - [ ] Optional external immutable audit sink (G-A8).

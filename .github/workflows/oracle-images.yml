@@ -1,0 +1,37 @@
+name: Oracle VM images (arm64)
+# Builds the Relay production images for the shared Oracle VM (Ampere, arm64) on a GitHub-hosted ARM runner, so the
+# VM builds nothing (no Node/JDK base images or build cache on its small disk). Manual only.
+# Output: one gzip tar artifact (web, worker, migrate, keycloak) kept 3 days. On the VM:
+#   gh run download <run-id> -R vitalos-technologies/relay -n relay-images-<tag> -D /tmp/relay-images
+#   sudo infra/oracle/update.sh --images-tar /tmp/relay-images/relay-images-<tag>.tar.gz --tag <tag>   (first install: bootstrap.sh)
+#   rm -rf /tmp/relay-images
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images
+        id: build
+        run: |
+          TAG="$(date -u +%Y%m%d)-$(git rev-parse --short=10 HEAD)"
+          infra/oracle/build.sh --platform linux/arm64 --with-keycloak --tag "$TAG" --tar "relay-images-$TAG.tar.gz"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ls -lh "relay-images-$TAG.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-images-${{ steps.build.outputs.tag }}
+          path: relay-images-${{ steps.build.outputs.tag }}.tar.gz
+          retention-days: 3
+          compression-level: 0
+      - name: Next step
+        run: |
+          echo "### Images ${{ steps.build.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "On the VM: \`gh run download ${{ github.run_id }} -R ${{ github.repository }} -n relay-images-${{ steps.build.outputs.tag }} -D /tmp/relay-images\`, then \`sudo infra/oracle/update.sh --images-tar /tmp/relay-images/relay-images-${{ steps.build.outputs.tag }}.tar.gz --tag ${{ steps.build.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"

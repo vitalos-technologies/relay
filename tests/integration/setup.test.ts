@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resetConfigCache } from '@social-lite/services';
 import { diagnostics, readiness } from '../../packages/services/src/diagnostics.js';
-import { getSetup, putSetup } from '../../packages/services/src/setup.js';
+import { getSetup, instanceSetupDecision, putSetup } from '../../packages/services/src/setup.js';
 import { platformIntegrations, type PlatformCtx } from '../../packages/services/src/admin/platform.js';
 import { getSetting } from '../../packages/services/src/settings.js';
 import { ensureBucket } from '../../packages/services/src/storage.js';
@@ -124,6 +124,46 @@ describe('setup', () => {
     const ctx = ctxFor(admin.id, t.workspaceId, 'admin');
     await expect(getSetup(ctx)).rejects.toMatchObject({ code: 'forbidden' });
     await expect(putSetup(ctx, 'META_APP_ID', '123456')).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('G-A1: active platform operators manage setup without a workspace owner role; revoked operators do not', async () => {
+    const op = await createUser();
+    await addMember(t.workspaceId, op.id, 'editor');
+    const ctx = ctxFor(op.id, t.workspaceId, 'editor');
+    await expect(getSetup(ctx)).rejects.toMatchObject({ code: 'forbidden' });
+    await testPool().query(`INSERT INTO platform_operators(user_id, role, granted_via) VALUES ($1,'operator','seed')`, [op.id]);
+    try {
+      expect((await getSetup(ctx)).groups.length).toBeGreaterThan(0);
+      expect(await putSetup(ctx, 'META_APP_ID', '2233445566')).toMatchObject({ value: '2233445566', source: 'setup' });
+      await testPool().query(`UPDATE platform_operators SET revoked_at=now() WHERE user_id=$1`, [op.id]);
+      await expect(getSetup(ctx)).rejects.toMatchObject({ code: 'forbidden' });
+    } finally {
+      await testPool().query(`DELETE FROM platform_operators WHERE user_id=$1`, [op.id]);
+    }
+  });
+
+  it('G-A1: in production, owners of the primary workspace bootstrap setup until an operator exists, then only operators', async () => {
+    const db = testPool();
+    const held = (await db.query<{ user_id: string }>(`UPDATE platform_operators SET revoked_at=now() WHERE role='operator' AND revoked_at IS NULL RETURNING user_id`)).rows.map((r) => r.user_id);
+    const op = await createUser();
+    try {
+      const first = (await db.query<{ id: string }>(`SELECT id FROM workspaces WHERE NOT is_demo ORDER BY created_at, id LIMIT 1`)).rows[0];
+      const firstOwner = first ? (await db.query<{ user_id: string }>(`SELECT user_id FROM memberships WHERE workspace_id=$1 AND role='owner' LIMIT 1`, [first.id])).rows[0] : undefined;
+      if (first && firstOwner) {
+        expect(await instanceSetupDecision(ctxFor(firstOwner.user_id, first.id, 'owner'), db, true)).toEqual({ allowed: true });
+      }
+      if (first?.id !== t.workspaceId) {
+        expect(await instanceSetupDecision(t.ownerCtx, db, true)).toMatchObject({ allowed: false, reason: expect.stringContaining('primary workspace') });
+      }
+      await db.query(`INSERT INTO platform_operators(user_id, role, granted_via) VALUES ($1,'operator','seed')`, [op.id]);
+      if (first && firstOwner) {
+        expect(await instanceSetupDecision(ctxFor(firstOwner.user_id, first.id, 'owner'), db, true)).toEqual({ allowed: false, reason: 'Server settings are managed by platform operators.' });
+      }
+      expect(await instanceSetupDecision(ctxFor(op.id, t.workspaceId, 'viewer'), db, true)).toEqual({ allowed: true });
+    } finally {
+      await db.query(`DELETE FROM platform_operators WHERE user_id=$1`, [op.id]);
+      if (held.length) await db.query(`UPDATE platform_operators SET revoked_at=NULL WHERE user_id = ANY($1::uuid[])`, [held]);
+    }
   });
 });
 
