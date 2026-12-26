@@ -245,7 +245,8 @@ def verdict(plan: dict, results: dict[int, dict | None]) -> tuple[bool, list[str
 def comment(plan: dict, results: dict[int, dict | None], before: str, now: str) -> tuple[bool, str]:
     """The PR's one summary comment (this read, the earlier ones folded, the commits read as a marker)."""
     ok, wrong = verdict(plan, results)
-    texts = [r["summary"].strip()[: 45_000 // len(results)] for _, r in sorted(results.items()) if r and r["summary"].strip()]
+    # the reader's words are shaped by the change it read: they must not be able to write this comment's own markers
+    texts = [r["summary"].strip()[: 45_000 // len(results)].replace("<!--", "&lt;!--") for _, r in sorted(results.items()) if r and r["summary"].strip()]
     n = {p: sum(findings(t)[p] for t in texts) for p in ("P1", "P2")}
     found = f"{n['P1']} P1, {n['P2']} P2" if any(n.values()) else "no findings"
     lines = sum((r or {}).get("read", 0) for r in results.values())
@@ -273,7 +274,8 @@ def comment(plan: dict, results: dict[int, dict | None], before: str, now: str) 
 
 
 def read_commits(text: str) -> list[str]:
-    return [sha for m in re.findall(rf"{READ} ([0-9a-f ]*)", text) for sha in m.split()]
+    """Only from a marker that has a line to itself, as `comment` writes it: not from a summary, a title or a file name."""
+    return [sha for m in re.findall(rf"^<!-- {READ} ([0-9a-f ]*) -->\r?$", text, re.MULTILINE) for sha in m.split()]
 
 
 # --- the commands ---------------------------------------------------------------------------------------------------
