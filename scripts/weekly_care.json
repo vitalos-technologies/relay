@@ -1,0 +1,57 @@
+{
+  "about": "The weekly report (scripts/weekly_care.py). `project` is all it knows about this repository; an empty list switches a check off. `looked_at` is what the scans have shown and a person has looked at: `tool:rule:path` and how many; more than that number, or anything not here, is new. When one is fixed, take its line out.",
+  "project": {
+    "workflow": "ci.yml",
+    "not_tests": [],
+    "kinds": [["full", ["verify", "images"]]],
+    "quick": {"kind": "full", "minutes": 15},
+    "code": ["apps", "packages", "scripts", "infra"],
+    "python": ["scripts"],
+    "unused": {
+      "look_in": [],
+      "callers": []
+    },
+    "commands": {
+      "security": [["Node packages", "npx --yes pnpm@10.28.0 audit --audit-level high"]],
+      "dead-code": [
+        ["Unused files and packages", "npx --yes pnpm@10.28.0 install --frozen-lockfile --ignore-scripts > /dev/null && npx --yes knip@5 --no-progress --include files,dependencies"]
+      ]
+    },
+    "site": "",
+    "cookies": {},
+    "main_content_seconds": 2.0,
+    "pages": [],
+    "runbook": ".claude/skills/weekly-care/SKILL.md"
+  },
+  "rules_not_used": {},
+  "looked_at": [
+    {
+      "on": "26 Dec 2026",
+      "why": "The checkout keeps the job's own short-lived, read-only token in the working copy. No job uploads anything, so it goes nowhere.",
+      "found": {"zizmor:artipacked:ci.yml": 2}
+    },
+    {
+      "on": "26 Dec 2026",
+      "why": "ci.yml names no rights of its own and takes the repository's default; the last run's log shows that is read only (contents, packages, metadata). Write it into the file when it is next changed.",
+      "found": {"zizmor:excessive-permissions:ci.yml": 3}
+    },
+    {
+      "on": "26 Dec 2026",
+      "why": "pnpm's set-up action is named by a version tag, not a fixed commit. The job has a read-only token and no secret. Pin it when ci.yml is next changed.",
+      "found": {"zizmor:unpinned-uses:ci.yml": 1}
+    },
+    {
+      "on": "26 Dec 2026",
+      "why": "Both places open what this file's own functions sealed, always with the full 16-byte tag, bound to its purpose. Naming that length as well is a one-word tightening for when the file is next changed.",
+      "found": {"semgrep:gcm-no-tag-length:packages/services/src/crypto.ts": 2}
+    },
+    {
+      "on": "26 Dec 2026",
+      "why": "No secret in either: the migration's columns are called service_account, and the two Telegram tokens are the secret scan's own list of known examples (one from Telegram's documentation, one made up for a test).",
+      "found": {
+        "semgrep:detected-google-gcm-service-account:packages/db/migrations/009_v2_authz.sql": 1,
+        "semgrep:detected-telegram-bot-api-key:scripts/secret-scan.sh": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": { "entry": ["scripts/**/*.{ts,mjs,cjs}"] },
+    "apps/web": { "ignoreDependencies": ["@fontsource-variable/inter"] },
+    "apps/worker": { "ignoreDependencies": [".*"] }
+  }
+}
