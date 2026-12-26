@@ -1,0 +1,117 @@
+name: weekly-care
+
+# What a script can find without a model, every Monday morning: flaky tests and test times (from GitHub's own record),
+# security (workflows, code, packages), page speed on the live site, unused code (scripts/weekly_care.py). It goes on one
+# issue (label `weekly-care`) beside last week's figures; the week's scheduled Claude tasks start from it and stop at once
+# when their part is quiet (.claude/skills/weekly-care). Owner, 25 Dec 2026.
+# A pull request that changes it tries it out: the report goes to the run's summary, not to the issue.
+on:
+  schedule:
+    - cron: "3 6 * * 1"  # Monday, early; its own minute, so the projects do not all start at once
+  workflow_dispatch:
+    inputs:
+      days: { description: "Days of test runs to read", default: "7" }
+  pull_request:
+    paths: [".github/workflows/weekly-care.yml", "scripts/weekly_care.py", "scripts/weekly_care.json", "scripts/page_speed.cjs"]
+
+permissions: {}
+
+concurrency:
+  group: weekly-care-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  care:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: read, actions: read, issues: write }
+    env:
+      UV_PYTHON: "3.13"  # the scanners' version: Semgrep 1.140 does not install on 3.14, which GitHub's machines have
+      DAYS: ${{ inputs.days || '7' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # a working copy left sparse by an earlier job (ci.yml nightly-yield's note)
+      - name: Heal a working copy left sparse
+        run: |
+          ws="$GITHUB_WORKSPACE"; cfg=""
+          [ -d "$ws/.git" ] && cfg=$(git -C "$ws" config --local --type=bool --get core.sparseCheckout || true)
+          if [ -d "$ws/.git" ] && { [ "$cfg" = true ] || git -C "$ws" ls-files -v | grep -q '^S'; }; then
+            echo "::warning::$ws was left sparse: emptying it for a fresh checkout"
+            find "$ws" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          else echo "working copy is not sparse"; fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+
+      # a runner without the GitHub CLI (the GCP box ts-v4) gets a pinned copy in the job's temp dir, no sudo
+      - name: GitHub CLI
+        run: |
+          command -v gh >/dev/null && exit 0
+          case "$(uname -m)" in aarch64|arm64) a=arm64;; *) a=amd64;; esac
+          v=2.63.0; d="$RUNNER_TEMP/gh"; f="gh_${v}_linux_$a.tar.gz"; u="https://github.com/cli/cli/releases/download/v$v"
+          mkdir -p "$d" && cd "$RUNNER_TEMP"
+          curl -fsSLO "$u/$f" && curl -fsSL "$u/gh_${v}_checksums.txt" | grep " $f\$" | sha256sum -c -
+          tar -xzf "$f" -C "$d" --strip-components=1
+          echo "$d/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with: { enable-cache: false }
+
+      # each topic writes care/<topic>.json; one that breaks shows as a red line in the report and stops no other
+      - name: Flaky tests and test times
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/weekly_care.py tests --days "$DAYS"
+
+      - name: Security
+        continue-on-error: true
+        run: |
+          corepack enable --install-directory "$RUNNER_TEMP" pnpm 2>/dev/null || npm install --prefix "$RUNNER_TEMP/pnpm" -g pnpm@9.15.9 >/dev/null
+          # This repository is public, and so are its issues and logs: they get the counts, never the findings.
+          PATH="$RUNNER_TEMP:$RUNNER_TEMP/pnpm/bin:$PATH" python3 scripts/weekly_care.py security > /dev/null 2> "$RUNNER_TEMP/why" ||
+            { # the kind of failure, never what a scanner had printed
+              grep -oE '^.{0,80} exited [0-9]+|^[A-Za-z_.]+(Error|Exception)' "$RUNNER_TEMP/why" | tail -2
+              echo "::error::the security check did not finish: run it on your own machine to see why"; exit 1; }
+          python3 - <<'EOF'
+          import json, pathlib
+          f = pathlib.Path("care/security.json")
+          d = json.loads(f.read_text())
+          d["lines"] = ["This repository is public, so what was found is not listed here. See it on your own machine: `python3 scripts/weekly_care.py security`."]
+          f.write_text(json.dumps(d))
+          print("security:", d["headline"])
+          EOF
+
+      - name: Unused code in the engine and the scripts
+        continue-on-error: true
+        run: python3 scripts/weekly_care.py dead-code
+
+      - name: Page speed on the live site
+        continue-on-error: true
+        run: |
+          # Playwright outside the repository, with the browser the e2e tests use
+          v=1.64.0
+          npm install --prefix "$RUNNER_TEMP/pw" "playwright@$v" >/dev/null && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium >/dev/null
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" python3 scripts/weekly_care.py speed
+
+      - name: The report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=weekly-care&state=open&per_page=1" --jq '.[0].number // empty')
+          : > "$RUNNER_TEMP/before.md"
+          [ -z "$n" ] || gh api "repos/$GITHUB_REPOSITORY/issues/$n" --jq .body > "$RUNNER_TEMP/before.md"
+          python3 scripts/weekly_care.py report "$RUNNER_TEMP/before.md" --url "$RUN_URL" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; cat "$RUNNER_TEMP/report.md"
+          echo "ISSUE=$n" >> "$GITHUB_ENV"
+
+      - name: On the issue
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$ISSUE" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE" -F body=@"$RUNNER_TEMP/report.md" --jq .html_url
+          else gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="Weekly care: what the machines found" -F body=@"$RUNNER_TEMP/report.md" -f 'labels[]=weekly-care' --jq .html_url; fi

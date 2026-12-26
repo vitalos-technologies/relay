@@ -12,3 +12,8 @@ evidence/tmp/
 .data/
 *.log
 evidence/restore-drill/*.dump
+
+# the weekly care report's working files
+/care/
+/.cache/
+__pycache__/
